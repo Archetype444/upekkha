@@ -43,10 +43,12 @@ object HoldReminder {
     internal fun arm(c:Context,seconds:Int,now:Long=System.currentTimeMillis()):HoldReminderStatus {
         require(seconds in 15..86400);check(exactAllowed(c)){"Allow alarms and reminders before starting."}
         val due=now+seconds*1000L
+        val alarms=c.getSystemService(AlarmManager::class.java)
+        PendingIntent.getBroadcast(c,REQUEST,Intent(c,HoldReminderReceiver::class.java).setAction(FIRE),PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)?.let{alarms.cancel(it)}
         val pending=PendingIntent.getBroadcast(c,REQUEST,Intent(c,HoldReminderReceiver::class.java).setAction(FIRE).putExtra("due",due),PendingIntent.FLAG_CANCEL_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val open=PendingIntent.getActivity(c,REQUEST,Intent(c,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // Alarm-clock scheduling avoids the idle-mode rate limit for short intervals.
-        c.getSystemService(AlarmManager::class.java).setAlarmClock(AlarmManager.AlarmClockInfo(due,open),pending)
+        alarms.setAlarmClock(AlarmManager.AlarmClockInfo(due,open),pending)
         try{check(prefs(c).edit().putBoolean("enabled",true).putInt("interval",seconds).putLong("next",due).commit()){"The reminder could not be saved."}}
         catch(e:Exception){c.getSystemService(AlarmManager::class.java).cancel(pending);throw e}
         return HoldReminderStatus(seconds,due).also{status.value=it}
@@ -91,7 +93,9 @@ class HoldReminderService:Service() {
             return START_NOT_STICKY
         }
         try {
-            val next=HoldReminder.arm(this,seconds)
+            val now=System.currentTimeMillis()
+            val anchor=if(intent==null && previous!=null && previous.nextAt>now)previous.nextAt-seconds*1000L else now
+            val next=HoldReminder.arm(this,seconds,anchor)
             getSystemService(NotificationManager::class.java).notify(REQUEST,notification(next))
             if(intent?.action=="FIRE")playEffect()
         }catch(e:Exception){HoldReminder.error.value="The reminder stopped. Check alarm permission and try again.";HoldReminder.stop(this);stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();return START_NOT_STICKY}

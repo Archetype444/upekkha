@@ -61,6 +61,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity android:name="org.breatheless.app.MorningCpEntryActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay" />
         <service
             android:name=".sit.SitService"
             android:exported="false" />

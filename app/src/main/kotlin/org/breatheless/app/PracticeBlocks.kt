@@ -49,10 +49,14 @@ object BlockTiming {
 object JsonLimits {
     fun check(text:String,maxBytes:Int) {
         require(text.length<=maxBytes && text.toByteArray(Charsets.UTF_8).size<=maxBytes){"Backup is too large."}
-        var depth=0;var quoted=false;var escaped=false
+        var depth=0;var quoted=false;var escaped=false;var scalarLength=0
         for(c in text) {
             if(quoted){if(escaped)escaped=false else if(c=='\\')escaped=true else if(c=='\"')quoted=false}
-            else when(c){'\"'->quoted=true;'[','{'->{depth++;require(depth<=32){"Backup nesting is too deep."}};']','}'->{depth--;require(depth>=0){"Invalid backup structure."}}}
+            else {
+                if(c.isWhitespace() || c in ":,[]{}\"")scalarLength=0
+                else {scalarLength++;require(scalarLength<=128){"A backup number is too long."}}
+                when(c){'\"'->quoted=true;'[','{'->{depth++;require(depth<=32){"Backup nesting is too deep."}};']','}'->{depth--;require(depth>=0){"Invalid backup structure."}}}
+            }
         }
         require(!quoted && depth==0){"Incomplete backup."}
     }

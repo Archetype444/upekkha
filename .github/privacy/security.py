@@ -28,7 +28,7 @@ def main():
         path = line.partition(' ')[2].lower()
         if re.search(r'\.(p12|pfx|jks|keystore|pem|key)$|(?:^|/)password\.txt$|signing.backup.*\.zip$', path):
             raise RuntimeError('Private signing or backup filename found in history.')
-    subprocess.run([str(tool), 'git', '--redact', '--no-banner', '--log-level', 'error', '--log-opts=--all', '--report-format', 'json', '--report-path', str(private / 'history-secrets.json')], check=True)
+    subprocess.run([str(tool), 'git', '--redact', '--no-banner', '--log-level', 'error', '--log-opts=--all', '--gitleaks-ignore-path', str(private / 'gitleaksignore'), '--report-format', 'json', '--report-path', str(private / 'history-secrets.json')], check=True)
     # Export the exact index, with no build products or ignored/private files.
     with tempfile.TemporaryDirectory(prefix='publication-', dir=private) as temporary:
         target = Path(temporary)

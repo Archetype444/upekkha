@@ -108,6 +108,10 @@ android {
 }
 
 dependencies {
+    constraints {
+        testImplementation("com.google.guava:guava:33.7.2-jre")
+        testImplementation("org.bouncycastle:bcprov-jdk18on:1.85")
+    }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
@@ -121,7 +125,7 @@ dependencies {
     implementation(libs.mmd)
 
     testImplementation(libs.junit)
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20260719")
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("androidx.compose.ui:ui-test-junit4:1.9.5")
 }

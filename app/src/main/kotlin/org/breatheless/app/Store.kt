@@ -20,14 +20,15 @@ object Codec {
     private fun txt(o:JSONObject,k:String,max:Int):String{val s=o.getString(k);require(s.length<=max && (k !in listOf("id","name") || s.isNotBlank())){"Invalid $k"};return s}
     fun readProtocol(o:JSONObject):Protocol {
         val a=o.getJSONArray("phases");val rounds=o.optInt("rounds",1)
-        require(a.length() in 1..80 && rounds in 1..12 && a.length()*rounds<=512)
+        require(a.length() in 1..80 && rounds in 1..12 && a.length()*rounds<=512){"Use up to 80 steps and 12 rounds, with at most 512 steps in total."}
         val phases=(0 until a.length()).map{val v=a.getJSONObject(it);val k=Kind.valueOf(v.getString("kind"));val seconds=v.getInt("seconds")
             val sit=if(k==Kind.SIT)readSitting(v.getJSONObject("sitting"))else null
             val breath=if(k==Kind.BREATHE)readBreathing(v.getJSONObject("breathing"))else null
             require(!v.has("sitting") || k==Kind.SIT);require(!v.has("breathing") || k==Kind.BREATHE)
             require(when{k==Kind.SIT->seconds==sit!!.actualSeconds;k==Kind.BREATHE->seconds==breath!!.actualSeconds;k in holdKinds->seconds==0;k==Kind.LISTEN->seconds==1227;k==Kind.PULSE->seconds in 15..60;else->seconds in 5..3600})
             Phase(k,seconds,sit,breath)}
-        require(phases.count{it.kind==Kind.CP}*rounds<=100 && phases.count{it.kind in holdKinds}*rounds<=100 && phases.count{it.kind==Kind.PULSE}*rounds<=100 && phases.sumOf{it.seconds.toLong()}*rounds<=14400)
+        require(phases.count{it.kind==Kind.CP}*rounds<=100 && phases.count{it.kind in holdKinds}*rounds<=100 && phases.count{it.kind==Kind.PULSE}*rounds<=100){"Use at most 100 measurements of each type in a practice."}
+        require(phases.sumOf{it.seconds.toLong()}*rounds<=14400){"A practice can be up to 4 hours in total."}
         return Protocol(txt(o,"id",100),txt(o,"name",100),txt(o,"description",1000),phases,true,rounds)
     }
     private fun cp(v:CpValue)=JSONObject().put("seconds",v.seconds).put("timestamp",v.timestamp).put("valid",v.valid).put("label",v.label).apply{v.morning?.let{put("morning",it)}}
@@ -71,7 +72,7 @@ class Store private constructor(c:Context){
     fun favorite(id:String)=settings.optJSONArray("favorites")?.let{a->(0 until a.length()).any{a.optString(it)==id}} ?:false
     fun toggleFavorite(id:String){val a=settings.optJSONArray("favorites") ?:JSONArray();val ids=(0 until a.length()).map{a.getString(it)}.toMutableList();if(id in ids)ids.remove(id)else ids.add(id);settings.put("favorites",JSONArray(ids));save()}
     fun json()=JSONObject().put("format","BreatheLess").put("schemaVersion",1).put("appVersion",5).put("appVersionName","5.55").put("exportedAt",System.currentTimeMillis()).put("entries",JSONArray(entries.map{Codec.entry(it)})).put("protocols",JSONArray(protocols.map{Codec.protocol(it)})).put("settings",settings)
-    fun save(){check(error==null){error ?: "Data unavailable"};write(file,json().toString());version.value++}
+    fun save(){check(error==null){error ?: "Data unavailable"};val text=json().toString();Codec.parse(text);Codec.settings(settings,JSONObject());write(file,text);version.value++}
     fun replace(raw:String){val data=Codec.parse(raw);val config=JSONObject(raw).optJSONObject("settings")?.let{Codec.settings(it,settings)} ?:settings;val beforeE=entries.toList();val beforeP=protocols.toList();val beforeS=settings;val beforeError=error;entries.clear();entries.addAll(data.first);protocols.clear();protocols.addAll(data.second);settings=config;error=null;try{save()}catch(e:Exception){entries.clear();entries.addAll(beforeE);protocols.clear();protocols.addAll(beforeP);settings=beforeS;error=beforeError;throw e}}
     fun upsert(e:Entry){val before=entries.toList();val old=entries.indexOfFirst{it.id==e.id};if(old<0)entries.add(e)else entries[old]=e;try{save()}catch(error:Exception){entries.clear();entries.addAll(before);throw error}}
     fun restore(raw:String):Pair<Int,Int>{val data=Codec.parse(raw);val input=JSONObject(raw).optJSONObject("settings");val config=if(input==null)settings else Codec.settings(input,settings);val es=data.first.filter{n->entries.none{it.id==n.id}};val ps=data.second.filter{n->protocols.none{it.id==n.id}};val beforeE=entries.toList();val beforeP=protocols.toList();val beforeS=settings;val beforeError=error;if(error!=null && file.baseFile.exists())file.baseFile.copyTo(File(ctx.filesDir,"unreadable-preserved.json"),true);entries.addAll(es);protocols.addAll(ps);settings=config;error=null;try{save()}catch(e:Exception){entries.clear();entries.addAll(beforeE);protocols.clear();protocols.addAll(beforeP);settings=beforeS;error=beforeError;throw e};return Pair(es.size,ps.size)}

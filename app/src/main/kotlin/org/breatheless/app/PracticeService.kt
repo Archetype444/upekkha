@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
 
 class PracticeService : Service() {
+    internal var wallClock:java.time.Clock=java.time.Clock.systemDefaultZone()
     var engine: Engine? = null; private set
     val cps = mutableListOf<CpValue>()
     val holds = mutableListOf<HoldValue>()
@@ -65,7 +66,7 @@ class PracticeService : Service() {
                 startForeground(19, notification())
                 try {
                     val protocol = Codec.readProtocol(JSONObject(intent.getStringExtra("protocol")!!))
-                    recordId = Store.id(); began = System.currentTimeMillis(); engine = Engine(protocol, SystemClock.elapsedRealtime())
+                    recordId = Store.id(); began = wallClock.millis(); engine = Engine(protocol, SystemClock.elapsedRealtime())
                     store.active.delete(); live = this; result.value = null; active.value = true
                     val pre = intent.getIntExtra("pulse", 0)
                     if (pre in 20..250) pulses += PulseValue(pre, began, "Before practice")
@@ -84,7 +85,7 @@ class PracticeService : Service() {
             if (ending) return
             val now = SystemClock.elapsedRealtime()
             if (e.tick(now)) when (e.state) {
-                State.CP_REVIEW, State.HOLD_REVIEW -> { measuredAt=System.currentTimeMillis();reviewViaVolume=false;note = "The pause reached the software limit. This measurement is excluded."; feedback.signal(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END") }
+                State.CP_REVIEW, State.HOLD_REVIEW -> { measuredAt=wallClock.millis();reviewViaVolume=false;note = "The pause reached the software limit. This measurement is excluded."; feedback.signal(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END") }
                 State.PULSE_REVIEW -> feedback.signal("PULSE_END")
                 else -> phaseChanged()
             }
@@ -179,15 +180,15 @@ class PracticeService : Service() {
             } else runCatching { ambience?.start() }
         } else {
             e.pause(SystemClock.elapsedRealtime()); runCatching { voice?.pause() }; runCatching { ambience?.pause() }; releaseWake()
-            if (e.state in reviewStates) { measuredAt=System.currentTimeMillis();reviewViaVolume=false;note = "The pause was interrupted. Its measurement will be excluded."; feedback.signal(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END") }
+            if (e.state in reviewStates) { measuredAt=wallClock.millis();reviewViaVolume=false;note = "The pause was interrupted. Its measurement will be excluded."; feedback.signal(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END") }
         }
         publish()
     }
     fun startCp() { val e = engine ?: return; if (ending || e.state !in listOf(State.CP_READY, State.HOLD_READY)) return; e.startCp(SystemClock.elapsedRealtime()); note = "";measuredAt=0;reviewViaVolume=false;publish() }
-    fun stopCp(fromVolumeKey:Boolean=false) { val e = engine ?: return; if (ending || e.state !in listOf(State.CP_RUNNING, State.HOLD_RUNNING)) return; e.stopCp(SystemClock.elapsedRealtime());measuredAt=System.currentTimeMillis();reviewViaVolume=fromVolumeKey;cue(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END"); publish() }
+    fun stopCp(fromVolumeKey:Boolean=false) { val e = engine ?: return; if (ending || e.state !in listOf(State.CP_RUNNING, State.HOLD_RUNNING)) return; e.stopCp(SystemClock.elapsedRealtime());measuredAt=wallClock.millis();reviewViaVolume=fromVolumeKey;cue(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END"); publish() }
     fun backgroundCp() {
         val e = engine ?: return
-        if (e.state in listOf(State.CP_RUNNING, State.HOLD_RUNNING)) { e.stopCp(SystemClock.elapsedRealtime(), true);measuredAt=System.currentTimeMillis();reviewViaVolume=false;note = "The app left the screen during the pause. This value is excluded."; feedback.signal(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END"); publish() }
+        if (e.state in listOf(State.CP_RUNNING, State.HOLD_RUNNING)) { e.stopCp(SystemClock.elapsedRealtime(), true);measuredAt=wallClock.millis();reviewViaVolume=false;note = "The app left the screen during the pause. This value is excluded."; feedback.signal(if (e.phase.kind == Kind.CP) "CP_END" else "HOLD_END"); publish() }
         if (e.state == State.PULSE_RUNNING) { e.pause(SystemClock.elapsedRealtime()); note = "Pulse count interrupted. Begin a new count."; publish() }
     }
     fun review(valid: Boolean) {
@@ -195,7 +196,7 @@ class PracticeService : Service() {
         if (ending || e.state !in reviewStates) return
         if (e.pendingCp > 0) {
             val included = valid && !e.interrupted
-            val timestamp=measuredAt.takeIf{it>0} ?:System.currentTimeMillis()
+            val timestamp=measuredAt.takeIf{it>0} ?:wallClock.millis()
             if (e.phase.kind == Kind.CP) {
                 val morning=included && MorningCp.qualifies(e.protocol,e.index,store.entries,cps,timestamp)
                 cps += CpValue(e.pendingCp,timestamp,included,if(morning)"Morning CP"else"CP ${cps.size + 1}",morning)
@@ -210,7 +211,7 @@ class PracticeService : Service() {
         if (ending || e.state !in listOf(State.PULSE_READY, State.PULSE_REVIEW)) return
         val bpm = (e.pulseBeats * 60.0 / e.phase.seconds).toInt()
         if (!skip && bpm !in 20..250) { note = "Adjust the beat count, or skip this pulse measurement."; publish(); return }
-        if (!skip) pulses += PulseValue(bpm, System.currentTimeMillis(), if (e.index < e.protocol.phases.size / 2) "Before practice" else "After practice")
+        if (!skip) pulses += PulseValue(bpm, wallClock.millis(), if (e.index < e.protocol.phases.size / 2) "Before practice" else "After practice")
         e.advance(SystemClock.elapsedRealtime()); holdWake(); phaseChanged()
     }
     fun remotePrimary() { when (engine?.state) {

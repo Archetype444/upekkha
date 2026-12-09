@@ -88,12 +88,12 @@ fun FreestyleEditor(templateId:String?,onBack:()->Unit,onStart:(Protocol)->Unit,
     var step by remember{mutableStateOf<Int?>(null)};var duration by remember{mutableStateOf<Int?>(null)};var add by remember{mutableStateOf(false)};var rounds by remember{mutableStateOf(false)}
     var naming by remember{mutableStateOf<String?>(null)};var deleting by remember{mutableStateOf(false)};var problem by remember{mutableStateOf<String?>(null)};var undo by remember{mutableStateOf<Protocol?>(null)}
     var addingBlock by remember{mutableStateOf<Kind?>(null)};var editingBlock by remember{mutableStateOf<Int?>(null)}
-    fun change(next:Protocol,rememberUndo:Boolean=true) {
-        runCatching {
+    fun change(next:Protocol,rememberUndo:Boolean=true):Boolean {
+        return runCatching {
             Codec.readProtocol(Codec.protocol(next))
             if(templateId==null)store.saveFreestyle(next)else store.saveTemplate(next)
             if(rememberUndo)undo=protocol;protocol=next
-        }.onFailure{problem=it.message ?:"Check the length of this practice."}
+        }.onFailure{problem=it.message ?:"Check the length of this practice."}.isSuccess
     }
     PagedColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp)) {
         item{SettingRow("Back",null,onBack)}
@@ -129,10 +129,10 @@ fun FreestyleEditor(templateId:String?,onBack:()->Unit,onStart:(Protocol)->Unit,
             DialogButton("Done"){step=null}
         }
     }
-    duration?.let{n->if(n in protocol.phases.indices)DurationDialog("Duration",protocol.phases[n].seconds,{duration=null},if(protocol.phases[n].kind==Kind.PULSE)15..60 else 5..3600){seconds->val list=protocol.phases.toMutableList();list[n]=list[n].copy(seconds=seconds);change(protocol.copy(phases=list));duration=null}}
+    duration?.let{n->if(n in protocol.phases.indices)DurationDialog("Duration",protocol.phases[n].seconds,{duration=null},if(protocol.phases[n].kind==Kind.PULSE)15..60 else 5..3600){seconds->val list=protocol.phases.toMutableList();list[n]=list[n].copy(seconds=seconds);if(change(protocol.copy(phases=list)))duration=null}}
     val blockIndex=editingBlock?.takeIf{it in protocol.phases.indices}
     val blockKind=blockIndex?.let{protocol.phases[it].kind} ?:addingBlock
-    fun saveBlock(phase:Phase){val list=protocol.phases.toMutableList();if(blockIndex==null)list.add(phase)else list[blockIndex]=phase;change(protocol.copy(phases=list));addingBlock=null;editingBlock=null}
+    fun saveBlock(phase:Phase){val list=protocol.phases.toMutableList();if(blockIndex==null)list.add(phase)else list[blockIndex]=phase;if(change(protocol.copy(phases=list))){addingBlock=null;editingBlock=null}}
     fun closeBlock(){addingBlock=null;editingBlock=null}
     if(blockKind==Kind.BREATHE)BreatheBlockDialog(blockIndex?.let{protocol.phases[it].breathing} ?:BreathingBlock(prefs.breathSeconds.coerceAtMost(3600),prefs.breath,prefs.breathCue),::closeBlock){settings->saveBlock(Phase(Kind.BREATHE,settings.actualSeconds,breathing=settings))}
     if(blockKind==Kind.SIT)SitBlockDialog(blockIndex?.let{protocol.phases[it].sitting} ?:SittingBlock(prefs.sitSeconds.coerceAtMost(3600),if(prefs.breatheFirstSeconds==0)prefs.warmupSec else 0,prefs.intervalSec,if(prefs.breatheFirstSeconds>0)BreathingBlock(prefs.breatheFirstSeconds,prefs.breath,prefs.breathCue)else null),::closeBlock){settings->saveBlock(Phase(Kind.SIT,settings.actualSeconds,sitting=settings))}

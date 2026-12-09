@@ -40,7 +40,6 @@ class MainActivity : ComponentActivity() {
         if (PracticeService.live == null) runCatching { org.breatheless.app.Store.get(this).recover() }
         MorningReminder.schedule(this)
         org.breatheless.app.HoldReminder.refresh(this)
-        openMorningCp(intent)
         Sitting.load(this)
         setContent {
             // A steady cursor: a blinking one is a repaint twice a second on an e-ink panel
@@ -70,19 +69,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        openMorningCp(intent)
-    }
-    private fun openMorningCp(intent: Intent?) {
-        if (intent?.getBooleanExtra("morning_cp", false) != true) return
-        intent.removeExtra("morning_cp")
-        if (PracticeService.live == null && Sitting.running.value == null && com.wanderwildwood.nikka.sit.Breathing.running.value == null)
-            runCatching { ButeykoActions.start(this, org.breatheless.app.MorningCp.protocol(org.breatheless.app.Store.get(this).entries,System.currentTimeMillis())) }
     }
     override fun onPause() {
         PracticeService.live?.backgroundCp()
         super.onPause()
     }
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if(event.repeatCount>0 && keyCode in consumedVolumeKeys)return true
         val service=PracticeService.live
         if (event.repeatCount==0 && service!=null && org.breatheless.app.Store.get(this).bool("volumeKeys",false) && keyCode in listOf(KeyEvent.KEYCODE_VOLUME_UP,KeyEvent.KEYCODE_VOLUME_DOWN)) {
             when(service.engine?.state) {

@@ -87,11 +87,11 @@ fun BreatheTab() {
             for (preset in Breath.PRESETS) {
                 val label = if (preset == Breath.BOX) stringResource(R.string.breath_box)
                 else preset.phases.joinToString("-") { it.sec.toString() }
-                HouseButton(label, { prefs.breath = preset; v++ }, Modifier.weight(1f).testTag("breath_$label"), on = breath == preset)
+                HouseButton(label, { prefs.breath = preset; v++ }, Modifier.weight(1f).testTag("breath_$label"), on = breath == preset,compact=true)
             }
             HouseButton(
                 stringResource(R.string.sit_other), { pickOther = true },
-                Modifier.weight(1f).testTag("breath_other"), on = breath !in Breath.PRESETS,
+                Modifier.weight(1f).testTag("breath_other"), on = breath !in Breath.PRESETS,compact=true,
             )
         }
         Spacer(Modifier.height(8.dp))

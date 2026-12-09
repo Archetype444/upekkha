@@ -51,6 +51,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.scrollToIndex
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -153,6 +156,15 @@ fun PagedColumn(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
+                    .semantics {
+                        // Custom drawing clips a cut row before the viewport ends. Expose that
+                        // boundary for accessibility/verification without reading layout in items.
+                        this[PageVisibleBottom]=(state.layoutInfo.view(cutRow).foot ?:state.layoutInfo.viewportSize.height).toFloat()
+                        scrollToIndex { index ->
+                            if(index !in 0 until state.layoutInfo.totalItemsCount)false
+                            else{scope.launch{state.scrollToItem(index)};true}
+                        }
+                    }
                     .pointerInput(state) {
                         var turned = false
                         detectVerticalDragGestures(onDragStart = { turned = false }) { _, drag ->
@@ -206,6 +218,7 @@ fun PagedColumn(
  * (see its `EInkDialog`); everywhere else it is zero and a list is just its own width.
  */
 val LocalListBleed = compositionLocalOf { 0.dp }
+val PageVisibleBottom=SemanticsPropertyKey<Float>("Page visible bottom")
 
 private const val TAIL = "paged-column-tail"
 
@@ -328,7 +341,7 @@ private fun PageBar(
     ) {
         Icon(
             painter = painterResource(if (page.atStart) com.mudita.mmd.R.drawable.chevron_dotted_up else com.mudita.mmd.R.drawable.chevron_filled_up),
-            contentDescription = null,
+            contentDescription = "Previous page",
             modifier = Modifier
                 .padding(vertical = 16.dp)
                 .size(24.dp)
@@ -365,7 +378,7 @@ private fun PageBar(
         }
         Icon(
             painter = painterResource(if (page.atEnd) com.mudita.mmd.R.drawable.chevron_dotted_down else com.mudita.mmd.R.drawable.chevron_filled_down),
-            contentDescription = null,
+            contentDescription = "Next page",
             modifier = Modifier
                 .padding(vertical = 16.dp)
                 .size(24.dp)
