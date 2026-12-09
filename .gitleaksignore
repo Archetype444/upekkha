@@ -1,0 +1,5 @@
+# Verified against the original signing certificate: public SubjectPublicKeyInfo
+# SHA-256, SHA-1 and MD5 fingerprints in a historical apksigner verification log.
+893fb91b202cc386c94caa800fa4db273171ff0d:build-verification-2.1.log:generic-api-key:57
+893fb91b202cc386c94caa800fa4db273171ff0d:build-verification-2.1.log:generic-api-key:58
+893fb91b202cc386c94caa800fa4db273171ff0d:build-verification-2.1.log:generic-api-key:59

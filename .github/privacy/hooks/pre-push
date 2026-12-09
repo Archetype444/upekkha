@@ -1,2 +1,3 @@
 #!/bin/sh
-exec python3 "$(git rev-parse --git-path privacy/guard.py)" push
+python3 "$(git rev-parse --git-path privacy/guard.py)" push || exit 1
+exec python3 "$(git rev-parse --git-path privacy/security.py)"
