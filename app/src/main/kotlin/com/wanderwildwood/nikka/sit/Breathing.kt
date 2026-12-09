@@ -37,14 +37,17 @@ object Breathing {
     val done: StateFlow<Int> = _done
 
     /** Breathes for [minutes] in the pattern and with the cue set on the Breathe tab. */
-    fun start(context: Context, minutes: Int, thenSit: Boolean) {
+    fun start(context: Context, minutes: Int, thenSit: Boolean) = startSeconds(context, minutes * 60, thenSit)
+
+    fun startSeconds(context: Context, seconds: Int, thenSit: Boolean) {
+        require(seconds in 15..36000)
         val prefs = Prefs(context)
         val breath = prefs.breath
         _done.value = -1
         _running.value = BreathRun(
             start = System.currentTimeMillis(),
             breath = breath,
-            rounds = breath.rounds(minutes),
+            rounds = breath.roundsForSeconds(seconds),
             cue = prefs.breathCue,
             thenSit = thenSit,
         )

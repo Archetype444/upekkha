@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -65,7 +66,9 @@ fun StoneTabs(
     markedSaid: String = "",
     /** The thin rule beneath; left off where the row sits in a bar that draws its own. */
     rule: Boolean = true,
+    equalSpacing:Boolean=false,
 ) {
+    if(equalSpacing){EqualStoneTabs(labels,selected,onSelect,modifier,marked,markedSaid,rule);return}
     val base = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -136,6 +139,28 @@ fun StoneTabs(
         }
         // MMD's divider defaults to 3dp; the rule TopAppBarMMD draws is 1dp, and this matches it.
         if (rule) HorizontalDividerMMD(thickness = 1.dp)
+    }
+}
+
+@Composable
+private fun EqualStoneTabs(labels:List<String>,selected:Int,onSelect:(Int)->Unit,modifier:Modifier,marked:Set<Int>,markedSaid:String,rule:Boolean) {
+    val base=MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.Bold)
+    val measurer=rememberTextMeasurer();val density=LocalDensity.current
+    Column(modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val cell=constraints.maxWidth/labels.size.coerceAtLeast(1)
+            val padding=with(density){12.dp.roundToPx()}
+            val size=remember(labels,cell,density,base){listOf(20,18,16).firstOrNull{sp->labels.all{measurer.measure(it,base.copy(fontSize=sp.sp),maxLines=1,softWrap=false).size.width+padding<=cell}} ?:16}
+            Row(Modifier.fillMaxWidth().heightIn(min=56.dp).selectableGroup(),verticalAlignment=Alignment.CenterVertically) {
+                labels.forEachIndexed{index,label->val chosen=index==selected
+                    Box(Modifier.weight(1f).padding(horizontal=2.dp).heightIn(min=44.dp).then(if(chosen)Modifier.background(Color.Black,RoundedCornerShape(4.dp))else Modifier).selectable(chosen,role=Role.Tab,onClick={onSelect(index)}).semantics{if(index in marked)stateDescription=markedSaid}.padding(horizontal=4.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+                        TextMMD(text=label,style=base.copy(fontSize=size.sp),color=if(chosen)Color.White else Color.Black,textAlign=TextAlign.Center,maxLines=2,softWrap=true)
+                        if(index in marked)Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(if(chosen)Color.White else Color.Black,CircleShape))
+                    }
+                }
+            }
+        }
+        if(rule)HorizontalDividerMMD(thickness=1.dp)
     }
 }
 

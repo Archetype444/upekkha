@@ -1,5 +1,9 @@
 package com.wanderwildwood.nikka.ui
 
+import org.breatheless.app.Durations
+import org.breatheless.app.DurationDialog
+import org.breatheless.app.BreathPatternDialog
+
 import android.app.Activity
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -61,7 +65,7 @@ fun BreatheTab() {
     val prefs = remember { Prefs(context) }
     var v by remember { mutableIntStateOf(0) }
     val breath = remember(v) { prefs.breath }
-    val minutes = remember(v) { prefs.breathMinutes }
+    val seconds = remember(v) { prefs.breathSeconds }
     val cue = remember(v) { prefs.breathCue }
     var pickOther by remember { mutableStateOf(false) }
     var pickLength by remember { mutableStateOf(false) }
@@ -93,30 +97,26 @@ fun BreatheTab() {
         Spacer(Modifier.height(8.dp))
         HorizontalDividerMMD(thickness = 1.dp)
         // The rounds beside the minutes: a slow pattern makes one round longer than a short length.
-        val rounds = breath.rounds(minutes)
+        val rounds = breath.roundsForSeconds(seconds)
         SettingRow(
             stringResource(R.string.breath_length),
             stringResource(
                 R.string.breath_length_value,
-                pluralStringResource(R.plurals.minutes_long, minutes, minutes.toString()),
+                Durations.label(seconds),
                 pluralStringResource(R.plurals.breath_done_rounds, rounds, rounds),
             ),
         ) { pickLength = true }
         SettingRow(stringResource(R.string.breath_cue), cueName(cue)) { pickCue = true }
         Spacer(Modifier.weight(1f))
         ButtonMMD(
-            onClick = { Breathing.start(context, minutes, thenSit = false) },
+            onClick = { Breathing.startSeconds(context, seconds, thenSit = false) },
             modifier = Modifier.fillMaxWidth().height(56.dp).testTag("breathe_start"),
         ) { TextMMD(text = stringResource(R.string.sit_start), style = MaterialTheme.typography.titleMedium) }
         Spacer(Modifier.height(20.dp))
     }
 
     if (pickOther) OtherBreathDialog(breath, onSet = { prefs.breath = it; v++ }, onDismiss = { pickOther = false })
-    if (pickLength) {
-        val names = BREATH_MINUTES.map { it to pluralStringResource(R.plurals.minutes_long, it, it.toString()) }
-        OptionsDialog(stringResource(R.string.breath_length), names, minutes,
-            onPick = { prefs.breathMinutes = it; v++ }, onDismiss = { pickLength = false })
-    }
+    if (pickLength) DurationDialog("Breathing length",seconds,{pickLength=false}) { prefs.breathSeconds=it;v++;pickLength=false }
     if (pickCue) {
         OptionsDialog(stringResource(R.string.breath_cue), BreathCue.ALL.map { it to cueName(it) }, cue,
             onPick = { prefs.breathCue = it; v++ }, onDismiss = { pickCue = false })
@@ -131,13 +131,13 @@ private fun FittedFigure(text: String, modifier: Modifier) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val room = constraints.maxWidth
         val size: TextUnit = remember(text, room) {
-            listOf(64, 56, 48, 40, 32).firstOrNull { sp ->
+            listOf(64, 56, 48, 40, 32, 24, 20, 16).firstOrNull { sp ->
                 measurer.measure(text, TextStyle(fontSize = sp.sp, fontWeight = FontWeight.Medium), softWrap = false).size.width <= room
-            }?.sp ?: 32.sp
+            }?.sp ?: 16.sp
         }
         // The height kept at the largest size's, so the rows below do not move with the pattern.
         Box(Modifier.height(with(density) { (64.sp * 1.3f).toDp() }), contentAlignment = Alignment.Center) {
-            TextMMD(text = text, fontSize = size, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+            TextMMD(text = text, fontSize = size, fontWeight = FontWeight.Medium, maxLines = 2, softWrap = true)
         }
     }
 }
@@ -181,34 +181,7 @@ private fun cueName(cue: Int): String = stringResource(
  */
 @Composable
 private fun OtherBreathDialog(breath: Breath, onSet: (Breath) -> Unit, onDismiss: () -> Unit) {
-    var inText by remember { mutableStateOf("") }
-    var holdText by remember { mutableStateOf("") }
-    var outText by remember { mutableStateOf("") }
-    var restText by remember { mutableStateOf("") }
-    var tried by remember { mutableStateOf(false) }
-    fun num(text: String, now: Int) = text.trim().toIntOrNull() ?: now
-    val value = Breath(num(inText, breath.inSec), num(holdText, breath.holdSec), num(outText, breath.outSec), num(restText, breath.restSec))
-        .takeIf { it.valid() }
-    val digits = { s: String -> s.filter(Char::isDigit).take(2) }
-    EInkDialog(onDismiss = onDismiss) {
-        TextMMD(text = stringResource(R.string.breath_other_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(stringResource(R.string.breath_field_in), inText, { inText = digits(it) }, hint = breath.inSec.toString(), number = true, modifier = Modifier.weight(1f), numberRange = 1..20)
-            Field(stringResource(R.string.breath_field_hold), holdText, { holdText = digits(it) }, hint = breath.holdSec.toString(), number = true, modifier = Modifier.weight(1f), numberRange = 0..20)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Field(stringResource(R.string.breath_field_out), outText, { outText = digits(it) }, hint = breath.outSec.toString(), number = true, modifier = Modifier.weight(1f), numberRange = 1..20)
-            Field(stringResource(R.string.breath_field_rest), restText, { restText = digits(it) }, hint = breath.restSec.toString(), number = true, modifier = Modifier.weight(1f), numberRange = 0..20)
-        }
-        if (tried && value == null) {
-            TextMMD(text = stringResource(R.string.breath_other_range, Breath.MAX_SEC), style = MaterialTheme.typography.labelSmall)
-        }
-        Spacer(Modifier.height(8.dp))
-        DialogButton(stringResource(R.string.set), filled = true) {
-            if (value != null) { onSet(value); onDismiss() } else tried = true
-        }
-        DialogButton(stringResource(R.string.cancel), onClick = onDismiss)
-    }
+    BreathPatternDialog(breath,onDismiss){onSet(it);onDismiss()}
 }
 
 /**

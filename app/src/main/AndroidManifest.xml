@@ -70,6 +70,8 @@
             android:exported="false" />
 
         <service android:name="org.breatheless.app.PracticeService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name="org.breatheless.app.HoldReminderService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name="org.breatheless.app.HoldReminderReceiver" android:exported="false" />
         <receiver android:name="org.breatheless.app.MorningReminder" android:exported="false"><intent-filter>
             <action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/>
         </intent-filter></receiver>

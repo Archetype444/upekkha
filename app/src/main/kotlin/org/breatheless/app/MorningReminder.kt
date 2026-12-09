@@ -15,6 +15,7 @@ fun nextReminder(now: ZonedDateTime, hour: Int, minute: Int): ZonedDateTime {
 
 class MorningReminder : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if(intent.action in listOf(Intent.ACTION_BOOT_COMPLETED,Intent.ACTION_MY_PACKAGE_REPLACED,Intent.ACTION_TIME_CHANGED,Intent.ACTION_TIMEZONE_CHANGED))HoldReminder.reschedule(context)
         val store = Store.get(context)
         if (intent.action == ACTION && store.bool("morningReminder", false)) {
             val notifications = context.getSystemService(NotificationManager::class.java)

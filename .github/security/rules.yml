@@ -1,0 +1,59 @@
+rules:
+  - id: android-dynamic-sql
+    languages: [kotlin, java]
+    message: Bind untrusted values as SQL parameters; review any query concatenation.
+    severity: ERROR
+    pattern-either:
+      - pattern: $DB.rawQuery($A + $B, ...)
+      - pattern: $DB.execSQL($A + $B, ...)
+  - id: android-shell-execution
+    languages: [kotlin, java]
+    message: The offline app must not execute shell commands from application code.
+    severity: ERROR
+    pattern: Runtime.getRuntime().exec(...)
+  - id: android-unsafe-deserialization
+    languages: [kotlin, java]
+    message: Use the bounded JSON backup reader instead of Java object deserialization.
+    severity: ERROR
+    pattern-either:
+      - pattern: $STREAM.readObject(...)
+      - pattern: ObjectInputStream(...)
+  - id: android-mutable-pending-intent
+    languages: [kotlin, java]
+    message: Use immutable explicit pending intents for the app's controls and alarms.
+    severity: ERROR
+    pattern: PendingIntent.FLAG_MUTABLE
+  - id: android-weak-cryptography
+    languages: [kotlin, java]
+    message: Replace an insecure cipher mode with established authenticated cryptography.
+    severity: ERROR
+    pattern-either:
+      - pattern: Cipher.getInstance("DES")
+      - pattern: Cipher.getInstance("RC4")
+      - pattern: Cipher.getInstance("AES/ECB/PKCS5Padding")
+  - id: android-webview-javascript
+    languages: [kotlin, java]
+    message: Do not enable scripting for externally supplied content.
+    severity: ERROR
+    pattern-either:
+      - pattern: $SETTINGS.javaScriptEnabled = true
+      - pattern: $SETTINGS.setJavaScriptEnabled(true)
+  - id: android-logging-private-input
+    languages: [kotlin, java]
+    message: Do not log credentials or private backup content.
+    severity: ERROR
+    patterns:
+      - pattern: Log.$METHOD($TAG, $VALUE, ...)
+      - metavariable-regex:
+          metavariable: $VALUE
+          regex: (?i).*(password|credential|privateKey|backupContents).*
+  - id: android-cleartext-network
+    languages: [generic]
+    message: The app must not enable cleartext network traffic.
+    severity: ERROR
+    pattern-regex: 'android:usesCleartextTraffic\s*=\s*"true"'
+  - id: android-release-debuggable
+    languages: [generic]
+    message: Source manifests must not force release builds to be debuggable.
+    severity: ERROR
+    pattern-regex: 'android:debuggable\s*=\s*"true"'

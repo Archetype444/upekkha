@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.wanderwildwood.nikka.data.Prefs
 import com.mudita.mmd.components.text.TextMMD
 import com.mudita.mmd.components.top_app_bar.TopAppBarMMD
 import com.wanderwildwood.nikka.sit.Breathing
@@ -43,16 +45,24 @@ fun ButeykoTab() {
     val context=LocalContext.current;val store=remember{Store.get(context)}
     val version by store.version.collectAsState()
     val templates=remember(version){store.protocols.toList()}
+    var wallNow by remember{mutableLongStateOf(System.currentTimeMillis())}
+    LifecycleResumeEffect(Unit){wallNow=System.currentTimeMillis();onPauseOrDispose{}}
+    LaunchedEffect(Unit){while(true){wallNow=System.currentTimeMillis();delay((60000-wallNow%60000).coerceAtLeast(1))}}
+    val morning=remember(version,wallNow){MorningCp.protocol(store.entries.toList(),wallNow)}
+    var holdReminder by remember{mutableStateOf(false)}
+    val reminder by HoldReminder.status.collectAsState()
+    val reminderError by HoldReminder.error.collectAsState()
     var page by remember{mutableStateOf("home")};var editing by remember{mutableStateOf<String?>(null)}
     var pending by remember{mutableStateOf<Protocol?>(null)};var pulse by remember{mutableStateOf(false)};var problem by remember{mutableStateOf<String?>(null)}
     fun launch(p:Protocol,bpm:Int?=null){runCatching{ButeykoActions.start(context,p,bpm)}.onFailure{problem=it.message}}
-    fun request(p:Protocol){pending=p;if(p.id!="morning" && p.phases.none{it.kind==Kind.PULSE} && store.bool("pulsePrompt",false))pulse=true else launch(p)}
+    fun request(p:Protocol){val chosen=if(p.id in listOf("morning","impromptu"))MorningCp.protocol(store.entries.toList(),System.currentTimeMillis())else p;pending=chosen;if(chosen.id !in listOf("morning","impromptu") && chosen.phases.none{it.kind==Kind.PULSE} && store.bool("pulsePrompt",false))pulse=true else launch(chosen)}
     BackHandler(enabled=page!="home"){page="home";editing=null}
     when(page) {
         "editor" -> FreestyleEditor(editing,onBack={page="home";editing=null},onStart=::request,onWalking={page="walking"})
         "walking" -> WalkingScreen{page="editor"}
         else -> PagedColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(horizontal=20.dp)) {
-            Presets.all.forEach{protocol->item{SettingRow(protocol.name,null){request(protocol)};DottedRule(start=0.dp)}}
+            Presets.all.forEach{base->val protocol=if(base.id=="morning")morning else base;item{SettingRow(protocol.name,null){request(protocol)};DottedRule(start=0.dp)}}
+            item{SettingRow("Breath hold reminder",reminder?.let{"Every ${Durations.label(it.intervalSeconds)}"}){holdReminder=true};DottedRule(start=0.dp)}
             item{SettingRow("Freestyle","Arrange a practice"){editing=null;page="editor"}}
             if(templates.isNotEmpty())item{Heading("Saved practices")}
             templates.forEach{protocol->item{
@@ -66,15 +76,18 @@ fun ButeykoTab() {
         }
     }
     if(pulse)PulseDialog(onDismiss={pulse=false}){bpm->pulse=false;pending?.let{launch(it,bpm)}}
+    if(holdReminder)HoldReminderDialog{holdReminder=false}
+    reminderError?.let{ErrorDialog(it){HoldReminder.error.value=null}}
     problem?.let{ErrorDialog(it){problem=null}}
 }
 
 @Composable
 fun FreestyleEditor(templateId:String?,onBack:()->Unit,onStart:(Protocol)->Unit,onWalking:()->Unit) {
-    val store=Store.get(LocalContext.current)
+    val context=LocalContext.current;val store=Store.get(context);val prefs=remember{Prefs(context)}
     var protocol by remember(templateId){mutableStateOf(templateId?.let{id->store.protocols.find{it.id==id}} ?:store.freestylePlan())}
     var step by remember{mutableStateOf<Int?>(null)};var duration by remember{mutableStateOf<Int?>(null)};var add by remember{mutableStateOf(false)};var rounds by remember{mutableStateOf(false)}
     var naming by remember{mutableStateOf<String?>(null)};var deleting by remember{mutableStateOf(false)};var problem by remember{mutableStateOf<String?>(null)};var undo by remember{mutableStateOf<Protocol?>(null)}
+    var addingBlock by remember{mutableStateOf<Kind?>(null)};var editingBlock by remember{mutableStateOf<Int?>(null)}
     fun change(next:Protocol,rememberUndo:Boolean=true) {
         runCatching {
             Codec.readProtocol(Codec.protocol(next))
@@ -99,13 +112,14 @@ fun FreestyleEditor(templateId:String?,onBack:()->Unit,onStart:(Protocol)->Unit,
         item{SettingRow("Walking exercise","Count steps during gentle holds",onWalking)}
     }
     if(rounds)OptionsDialog("Rounds",(1..12).map{it to it.toString()},protocol.rounds,{change(protocol.copy(rounds=it))},{rounds=false})
-    if(add)OptionsDialog("Add a step",Kind.entries.map{it to Phase(it).title},Kind.REST,{kind->change(protocol.copy(phases=protocol.phases+Phase(kind,Durations.default(kind))))},{add=false})
+    if(add)OptionsDialog("Add a step",Kind.entries.map{it to Phase(it).title},Kind.REST,{kind->if(kind in listOf(Kind.SIT,Kind.BREATHE))addingBlock=kind else change(protocol.copy(phases=protocol.phases+Phase(kind,Durations.default(kind))))},{add=false})
     val index=step
     if(index!=null && index in protocol.phases.indices) {
         val phase=protocol.phases[index]
         EInkDialog(onDismiss={step=null}) {
             TextMMD(text=phase.title,fontWeight=FontWeight.Bold)
-            if(phase.kind !in holdKinds && phase.kind!=Kind.LISTEN)SettingRow("Duration",Durations.label(phase.seconds)){duration=index}
+            if(phase.kind in listOf(Kind.SIT,Kind.BREATHE))SettingRow("Settings",Durations.label(phase.seconds)){editingBlock=index}
+            else if(phase.kind !in holdKinds && phase.kind!=Kind.LISTEN)SettingRow("Duration",Durations.label(phase.seconds)){duration=index}
             if(phase.kind in holdKinds)TextMMD(text="Start and stop this measurement yourself.",style=MaterialTheme.typography.bodySmall)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 HouseButton("Move up",{val list=protocol.phases.toMutableList();val removed=list.removeAt(index);list.add(index-1,removed);change(protocol.copy(phases=list));step=index-1},Modifier.weight(1f),enabled=index>0,compact=true)
@@ -115,7 +129,13 @@ fun FreestyleEditor(templateId:String?,onBack:()->Unit,onStart:(Protocol)->Unit,
             DialogButton("Done"){step=null}
         }
     }
-    duration?.let{n->if(n in protocol.phases.indices)DurationDialog("Duration",protocol.phases[n].seconds,Durations.forKind(protocol.phases[n].kind),{duration=null}){seconds->val list=protocol.phases.toMutableList();list[n]=list[n].copy(seconds=seconds);change(protocol.copy(phases=list));duration=null}}
+    duration?.let{n->if(n in protocol.phases.indices)DurationDialog("Duration",protocol.phases[n].seconds,{duration=null},if(protocol.phases[n].kind==Kind.PULSE)15..60 else 5..3600){seconds->val list=protocol.phases.toMutableList();list[n]=list[n].copy(seconds=seconds);change(protocol.copy(phases=list));duration=null}}
+    val blockIndex=editingBlock?.takeIf{it in protocol.phases.indices}
+    val blockKind=blockIndex?.let{protocol.phases[it].kind} ?:addingBlock
+    fun saveBlock(phase:Phase){val list=protocol.phases.toMutableList();if(blockIndex==null)list.add(phase)else list[blockIndex]=phase;change(protocol.copy(phases=list));addingBlock=null;editingBlock=null}
+    fun closeBlock(){addingBlock=null;editingBlock=null}
+    if(blockKind==Kind.BREATHE)BreatheBlockDialog(blockIndex?.let{protocol.phases[it].breathing} ?:BreathingBlock(prefs.breathSeconds.coerceAtMost(3600),prefs.breath,prefs.breathCue),::closeBlock){settings->saveBlock(Phase(Kind.BREATHE,settings.actualSeconds,breathing=settings))}
+    if(blockKind==Kind.SIT)SitBlockDialog(blockIndex?.let{protocol.phases[it].sitting} ?:SittingBlock(prefs.sitSeconds.coerceAtMost(3600),if(prefs.breatheFirstSeconds==0)prefs.warmupSec else 0,prefs.intervalSec,if(prefs.breatheFirstSeconds>0)BreathingBlock(prefs.breatheFirstSeconds,prefs.breath,prefs.breathCue)else null),::closeBlock){settings->saveBlock(Phase(Kind.SIT,settings.actualSeconds,sitting=settings))}
     naming?.let{mode->NameDialog(if(mode=="rename")"Rename practice"else"Save practice",if(mode=="rename")protocol.name else "",{naming=null}){name->
         if(mode=="rename")change(protocol.copy(name=name))else runCatching{store.saveTemplate(protocol.copy(id="custom-"+Store.id(),name=name,custom=true))}.onFailure{problem=it.message}
         naming=null
@@ -140,6 +160,7 @@ fun ButeykoSessionScreen() {
     BackHandler{if(!session.ending)quit=true}
     DisposableEffect(session.state){val window=(context as? Activity)?.window;if(session.state in listOf(State.CP_RUNNING,State.HOLD_RUNNING,State.PULSE_RUNNING))window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);onDispose{window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)}}
     // Only immutable snapshot values enter lazy content. A mutable Engine must never be captured here.
+    Box(Modifier.fillMaxSize()) {
     PracticePage(session.protocolName){padding->
         PagedColumn(Modifier.padding(padding).fillMaxSize(),contentPadding=PaddingValues(20.dp)) {
             item{TextMMD(text=session.phase.title,style=MaterialTheme.typography.titleLarge)}
@@ -151,6 +172,7 @@ fun ButeykoSessionScreen() {
                     session.state in listOf(State.CP_RUNNING,State.HOLD_RUNNING) -> if(store.bool("hideCp"))"Measuring"else cpLabel(session.pauseSeconds)
                     session.state in listOf(State.CP_REVIEW,State.HOLD_REVIEW) -> cpLabel(session.pendingPause)
                     session.state==State.LISTENING -> "Playing"
+                    session.state==State.TIMED && session.block!=null -> if(session.block.title=="Sitting")"Sitting"else "${session.block.title} · ${session.block.secondsLeft} sec"
                     session.state in listOf(State.TIMED,State.PULSE_RUNNING) -> PracticeService.clock(session.remainingSeconds)
                     session.state==State.PULSE_REVIEW -> "${session.pulseBeats*60/session.phase.seconds} bpm"
                     session.state==State.PAUSED -> "Interrupted"
@@ -160,6 +182,7 @@ fun ButeykoSessionScreen() {
             }
             if(!session.ending) {
                 item{TextMMD(text=session.phase.guidance,style=MaterialTheme.typography.bodySmall)}
+                session.block?.takeIf{it.rounds>0}?.let{block->item{TextMMD(text="Round ${block.round} of ${block.rounds}",style=MaterialTheme.typography.labelSmall)}}
                 if(session.note.isNotBlank())item{TextMMD(text=session.note,modifier=Modifier.padding(vertical=10.dp))}
                 when(session.state) {
                     State.CP_READY,State.HOLD_READY -> item{DialogButton(if(session.phase.kind==Kind.CP)"Start CP"else"Start pause",true){service.startCp()}}
@@ -183,6 +206,8 @@ fun ButeykoSessionScreen() {
                 item{Spacer(Modifier.height(12.dp));DialogButton("Quit session"){quit=true}}
             }
         }
+    }
+    PauseReviewKeys(session,{service.review(true)},{service.review(false)})
     }
     if(quit)EInkDialog(onDismiss={quit=false}){TextMMD(text="Quit this practice? Its measurements will be discarded.");DialogButtons("Continue","Quit",{quit=false},{quit=false;service.discard()})}
 }

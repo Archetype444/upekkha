@@ -53,7 +53,7 @@ object Sitting {
         val plan = Plan(
             start = System.currentTimeMillis(),
             warmupSec = if (warmup) prefs.warmupSec else 0,
-            plannedSec = prefs.minutes * 60,
+            plannedSec = prefs.sitSeconds,
             intervalSec = prefs.intervalSec,
         )
         prefs.running = plan

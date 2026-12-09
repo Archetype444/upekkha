@@ -18,16 +18,17 @@ android {
         // The Kompakt runs Android 12 (API 31); nothing here needs anything newer.
         minSdk = 31
         targetSdk = 31
-        versionCode = 5
-        versionName = "4.0"
+        versionCode = 6
+        versionName = "5.55"
     }
 
     // A real keystore in signing/ signs every build type when it is present, so the
     // very first install is already release-signed and a later update can never hit
     // INSTALL_FAILED_UPDATE_INCOMPATIBLE. It is gitignored, and there is no fallback:
     // packaging requires restoring the original signing backup.
-    val keyFile = rootProject.file("signing/breatheless-update.p12")
-    val passwordFile = rootProject.file("signing/password.txt")
+    val signingDirectory = providers.environmentVariable("UPEKKHA_SIGNING_DIR").orElse("signing").get()
+    val keyFile = rootProject.file("$signingDirectory/breatheless-update.p12")
+    val passwordFile = rootProject.file("$signingDirectory/password.txt")
     val realSigningConfig = if (keyFile.isFile && passwordFile.isFile) {
         signingConfigs.create("real") {
             storeFile = keyFile
@@ -38,7 +39,7 @@ android {
         }
     } else null
     gradle.taskGraph.whenReady {
-        if (allTasks.any { it.name.startsWith("assemble") || it.name.startsWith("package") } && realSigningConfig == null)
+        if (allTasks.any { it.name.matches(Regex("(assemble|bundle|package)(Debug|Release)(Bundle)?")) } && realSigningConfig == null)
             throw GradleException("Restore the original Upekkhā signing key and password; replacement keys are not permitted.")
     }
     androidResources { noCompress += "mp3" }
@@ -72,9 +73,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.maxHeapSize = "1024m"
-            for (key in listOf("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort", "javax.net.ssl.trustStore", "java.io.tmpdir", "upekkha.screenshot.dir"))
+            for (key in listOf("http.proxyHost", "http.proxyPort", "https.proxyHost", "https.proxyPort", "javax.net.ssl.trustStore", "java.io.tmpdir", "upekkha.screenshot.dir", "robolectric.offline", "robolectric.dependency.dir"))
                 System.getProperty(key)?.let { value -> it.systemProperty(key, value) }
-            it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2")
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
         }
     }
     lint {

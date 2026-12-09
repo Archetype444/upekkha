@@ -1,7 +1,7 @@
 package com.wanderwildwood.nikka.ui
 
 import org.breatheless.app.Durations
-import org.breatheless.app.NumberDialog
+import org.breatheless.app.*
 import android.app.Activity
 import android.app.AlarmManager
 import android.content.Intent
@@ -75,9 +75,10 @@ fun SitTab(c: AppState) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
     var v by remember { mutableIntStateOf(0) }
-    val minutes = remember(v) { prefs.minutes }
+    val seconds = remember(v) { prefs.sitSeconds }
+    val minutes = (seconds+59)/60
     val warmup = remember(v) { prefs.warmupSec }
-    val breatheFirst = remember(v) { prefs.breatheFirstMin }
+    val breatheFirst = remember(v) { prefs.breatheFirstSeconds }
     val breath = remember(v) { prefs.breath }
     val interval = remember(v) { prefs.intervalSec }
     var pickOther by remember { mutableStateOf(false) }
@@ -96,8 +97,10 @@ fun SitTab(c: AppState) {
             item {
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.Bottom) {
-                    TextMMD(text=minutes.toString(),fontSize=64.sp,fontWeight=FontWeight.Medium,modifier=Modifier.testTag("minutes"))
-                    TextMMD(text=pluralStringResource(R.plurals.minutes_word,minutes),style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(start=8.dp,bottom=14.dp))
+                    if(seconds%60==0 || seconds<60) {
+                        TextMMD(text=(if(seconds<60)seconds else seconds/60).toString(),fontSize=64.sp,fontWeight=FontWeight.Medium,modifier=Modifier.testTag("minutes"))
+                        TextMMD(text=if(seconds<60)"sec"else pluralStringResource(R.plurals.minutes_word,seconds/60),style=MaterialTheme.typography.titleMedium,modifier=Modifier.padding(start=8.dp,bottom=14.dp))
+                    } else TextMMD(text=Durations.label(seconds),fontSize=40.sp,fontWeight=FontWeight.Medium,modifier=Modifier.testTag("minutes"))
                 }
                 Spacer(Modifier.height(6.dp))
             }
@@ -106,14 +109,14 @@ fun SitTab(c: AppState) {
                 Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     for(label in row) {
                         val preset=label.toIntOrNull()
-                        val chosen=if(preset!=null)preset==minutes else minutes !in PRESETS
+                        val chosen=if(preset!=null)preset*60==seconds else seconds !in PRESETS.map{it*60}
                         Stone(label,chosen,Modifier.weight(1f)) { if(preset!=null){prefs.minutes=preset;v++}else pickOther=true }
                     }
                 }
             } }
             item { Spacer(Modifier.height(8.dp));HorizontalDividerMMD(thickness=1.dp) }
             item {
-                val warmupValue=if(breatheFirst>0) stringResource(R.string.sit_warmup_breathe_row,breath.figure(),pluralStringResource(R.plurals.minutes_long,breatheFirst,breatheFirst.toString())) else warmupName(warmup)
+                val warmupValue=if(breatheFirst>0) stringResource(R.string.sit_warmup_breathe_row,breath.figure(),Durations.label(breatheFirst)) else warmupName(warmup)
                 SettingRow(stringResource(R.string.sit_warmup),warmupValue){pickWarmup=true}
             }
             item { SettingRow(stringResource(R.string.sit_interval),intervalName(interval)){pickInterval=true} }
@@ -124,34 +127,24 @@ fun SitTab(c: AppState) {
                 }
             }
         }
-        ButtonMMD(onClick={if(breatheFirst>0)Breathing.start(context,breatheFirst,thenSit=true)else Sitting.start(context)},modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp).fillMaxWidth().height(56.dp).testTag("start")) {
+        ButtonMMD(onClick={if(breatheFirst>0)Breathing.startSeconds(context,breatheFirst,thenSit=true)else Sitting.start(context)},modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp).fillMaxWidth().height(56.dp).testTag("start")) {
             TextMMD(text=stringResource(R.string.sit_start),style=MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(8.dp))
     }
 
-    if (pickOther) OtherLengthDialog(minutes, onSet = { prefs.minutes = it; v++ }, onDismiss = { pickOther = false })
+    if (pickOther) DurationDialog("Sitting length",seconds,{pickOther=false}) { prefs.sitSeconds=it;v++;pickOther=false }
     if (pickWarmup) {
-        val options = WARMUPS.map { it to warmupName(it) } + BREATHE_FIRST.map {
-            -it to stringResource(R.string.sit_warmup_breathe, pluralStringResource(R.plurals.minutes_long, it, it.toString()))
+        val initial=SittingBlock(seconds,if(breatheFirst>0)0 else warmup,interval,if(breatheFirst>0)BreathingBlock(breatheFirst,breath,prefs.breathCue)else null)
+        SitWarmupDialog(initial,{pickWarmup=false}) { next ->
+            prefs.warmupSec=next.warmupSeconds
+            prefs.breatheFirstSeconds=next.breathingWarmup?.seconds ?:0
+            next.breathingWarmup?.let{prefs.breath=it.pattern;prefs.breathCue=it.cue}
+            v++;pickWarmup=false
         }
-        OptionsDialog(stringResource(R.string.sit_warmup), options, if (breatheFirst > 0) -breatheFirst else warmup,
-            onPick = {
-                if (it < 0) {
-                    prefs.breatheFirstMin = -it
-                    prefs.warmupSec = 0
-                } else {
-                    prefs.breatheFirstMin = 0
-                    prefs.warmupSec = it
-                }
-                v++
-            },
-            onDismiss = { pickWarmup = false })
     }
-    if (pickInterval) {
-        OptionsDialog(stringResource(R.string.sit_interval), INTERVALS.map { it to intervalName(it) }, interval,
-            onPick = { prefs.intervalSec = it; v++ }, onDismiss = { pickInterval = false })
-    }
+    if (pickInterval) DurationDialog("Interval bell",interval,{pickInterval=false},0..36000) { prefs.intervalSec=it;v++;pickInterval=false }
+
 }
 
 /** A choice: the chosen one a black stone, the others outlined (the house button). */
@@ -161,20 +154,10 @@ private fun Stone(label: String, chosen: Boolean, modifier: Modifier, onClick: (
 }
 
 @Composable
-private fun warmupName(sec: Int): String = when {
-    sec == 0 -> stringResource(R.string.none)
-    sec < 60 -> pluralStringResource(R.plurals.seconds_long, sec, sec.toString())
-    else -> pluralStringResource(R.plurals.minutes_long, sec / 60, (sec / 60).toString())
-}
+private fun warmupName(sec: Int): String = if(sec==0)stringResource(R.string.none)else Durations.label(sec)
 
 @Composable
-private fun intervalName(seconds: Int): String =
-    if (seconds == 0) stringResource(R.string.none) else "Every ${Durations.label(seconds)}"
-
-@Composable
-private fun OtherLengthDialog(minutes: Int, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
-    NumberDialog("Sitting length (min)",minutes,1..MAX_MINUTES,onDismiss){onSet(it);onDismiss()}
-}
+private fun intervalName(seconds: Int): String = if(seconds==0)stringResource(R.string.none)else "Every ${Durations.label(seconds)}"
 
 /**
  * While you sit: the screen dark, its light down, and nothing on it that changes, so the panel is

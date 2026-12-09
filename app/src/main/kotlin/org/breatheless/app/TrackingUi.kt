@@ -36,8 +36,7 @@ fun TrackingTab(c: AppState) {
     val start = if (days == 0) 0L else c.today.minusDays(days - 1L).atStartOfDay(zone).toInstant().toEpochMilli()
     val visible = entries.filter { it.timestamp >= start }
     val meditation = sessions.filter { it.start >= start }
-    val cpEntries = if (morning) visible.filter { it.context == "Morning" } else visible
-    val cps = cpEntries.flatMap { it.cps }
+    val cps = (if(morning)MorningCp.readings(entries,zone)else entries.flatMap{it.cps}).filter{it.timestamp>=start}
     val stats = Analysis.stats(cps) { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toEpochDay() }
     val rows = remember(entries, sessions) { (entries.map { TrackingRow(it.timestamp, legacy = it) } + sessions.map { TrackingRow(it.start, meditation = it) }).sortedByDescending { it.time } }
     val format = remember { DateTimeFormatter.ofPattern("d MMM yyyy · HH:mm", Locale.getDefault()) }

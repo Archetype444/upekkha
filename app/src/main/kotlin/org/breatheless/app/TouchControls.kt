@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.mudita.mmd.components.text.TextMMD
 import com.wanderwildwood.nikka.ui.*
@@ -33,7 +34,34 @@ fun NumberDialog(title:String,initial:Int,range:IntRange,onDismiss:()->Unit,onSe
     }
 }
 @Composable
-fun DurationDialog(title:String,current:Int,options:List<Int>,onDismiss:()->Unit,onSet:(Int)->Unit) {
-    val choices=if(current in options)options else listOf(current)+options
-    OptionsDialog(title,choices.distinct().map{it to Durations.label(it)},current,onSet,onDismiss)
+fun DurationDialog(title:String,current:Int,onDismiss:()->Unit,range:IntRange=15..36000,extra:@Composable ()->Unit={},onSet:(Int)->Unit) {
+    var value by remember(title,current){mutableIntStateOf(current.coerceIn(range))}
+    EInkDialog(onDismiss=onDismiss) {
+        TextMMD(text=title,style=MaterialTheme.typography.titleMedium)
+        TextMMD(text=Durations.label(value),style=MaterialTheme.typography.headlineMedium,modifier=Modifier.padding(vertical=8.dp).testTag("duration_value"))
+        listOf(15 to "15 sec",60 to "1 min",600 to "10 min").forEach{(amount,label)->
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                HouseButton("−$label",{value=DurationMath.adjust(value,-amount,range)},Modifier.weight(1f).testTag("duration_minus_$amount"),enabled=value>range.first,compact=true)
+                HouseButton("+$label",{value=DurationMath.adjust(value,amount,range)},Modifier.weight(1f).testTag("duration_plus_$amount"),enabled=value<range.last,compact=true)
+            }
+        }
+        extra()
+        DialogButtons("Cancel","Confirm",onDismiss,{onSet(value)})
+    }
+}
+object DurationMath {
+    fun adjust(current:Int,amount:Int,range:IntRange)=(current.toLong()+amount).coerceIn(range.first.toLong(),range.last.toLong()).toInt()
+}
+@Composable
+fun PatternSecondsDialog(title:String,current:Int,range:IntRange,onDismiss:()->Unit,onSet:(Int)->Unit) {
+    var value by remember(title,current){mutableIntStateOf(current.coerceIn(range))}
+    EInkDialog(onDismiss=onDismiss) {
+        TextMMD(text=title,style=MaterialTheme.typography.titleMedium)
+        TextMMD(text="$value sec",style=MaterialTheme.typography.headlineMedium,modifier=Modifier.padding(vertical=8.dp))
+        listOf(1,5).forEach{amount->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            HouseButton("−$amount sec",{value=DurationMath.adjust(value,-amount,range)},Modifier.weight(1f),enabled=value>range.first,compact=true)
+            HouseButton("+$amount sec",{value=DurationMath.adjust(value,amount,range)},Modifier.weight(1f),enabled=value<range.last,compact=true)
+        }}
+        DialogButtons("Cancel","Confirm",onDismiss,{onSet(value)})
+    }
 }
