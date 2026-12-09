@@ -72,7 +72,10 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Install pinned Android build tools
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+        run: |
+          sdk_manager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdk_manager" ]; then sdk_manager="$(command -v sdkmanager)"; fi
+          "$sdk_manager" 'platforms;android-36' 'build-tools;36.0.0'
       - name: Initialize CodeQL
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
         with:
