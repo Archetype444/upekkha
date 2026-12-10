@@ -14,7 +14,7 @@ Local checks ran before source commits and uploads. They cover full outgoing Git
 
 Semgrep 1.189.0 checked 82 Android source files using nine local rules, with zero findings or parse errors. All nine rules also detected their synthetic unsafe examples. The app's exported entry points, immutable pending intents, bounded backup parsing, atomic writes and permissions were reviewed; morning-notification entry now uses a private activity.
 
-OSV checked 513 Maven package/version coordinates, including build and test tooling: zero unresolved findings. One exact Kotlin/KAPT advisory is reviewed as not applicable because KAPT and annotation processors are absent. Its review expires and the scanner rechecks that condition. The AGP-only Tink/Protobuf generated-code warning was also investigated: inspected vendor bytecode reads a static vendor public key and the local dependency graph; those libraries are absent from the APK runtime. Both reviews and their limits are explained in [SECURITY.md](../SECURITY.md). Patched dependencies, Gradle locks, artifact checksums, pinned actions and repeatable local hooks are included. A passed check is not a guarantee of anonymity or absence of every vulnerability.
+OSV checked 514 Maven package/version coordinates, including build and test tooling: zero unresolved findings. One exact Kotlin/KAPT advisory is reviewed as not applicable because KAPT and annotation processors are absent. Its review expires and the scanner rechecks that condition. The AGP-only Tink/Protobuf generated-code warning was also investigated: inspected vendor bytecode reads a static vendor public key and the local dependency graph; those libraries are absent from the APK runtime. Both reviews and their limits are explained in [SECURITY.md](../SECURITY.md). Patched dependencies, Gradle locks, artifact checksums, pinned actions and repeatable local hooks are included. A passed check is not a guarantee of anonymity or absence of every vulnerability.
 
 GitHub repeats privacy/secret/dependency scans, Android tests, lint, Semgrep and CodeQL through the checked pull request. Final job results are linked from the GitHub release. No failed required check is bypassed.
 
@@ -27,7 +27,7 @@ No physical Mudita Kompakt or complete Android emulator was available. Actual de
 ```text
 b18d6aa10c0be0ebe7fc73e046f8bf2c65d0b612f98b56d7bf49ae83ca3b5ebb  Upekkha-v5.55.apk
 f3824c108a6efc743cdea0263090683e37a9346041c4a93b3e99f262a35f476f  Upekkha-v5.55-debug.apk
-28532578fd6c983b1af347687c916e348cee9b72f9af525a57e841d791c658e6  Upekkha-v5.55-verification.json
+222c66c36591514d5113430e4a9a7607ea6256f48db1c9763a19232a941fb1bd  Upekkha-v5.55-verification.json
 ```
 
 The detailed local report is [release-5.55.json](release-5.55.json). Repeat APK checks with [verify-apk.py](verify-apk.py).
