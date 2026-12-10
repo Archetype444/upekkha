@@ -2,13 +2,13 @@ package org.breatheless.app
 
 import kotlin.math.*
 
-enum class Kind { REST, REDUCE, RECOVER, CP, LISTEN, PULSE, MP_LIGHT, MP_MEDIUM, MP_FULL, EXTENDED, VERY_SHALLOW, SUPPRESS, DIMINISHED, SETTLE, GROUND }
+enum class Kind { REST, REDUCE, RECOVER, CP, LISTEN, PULSE, MP_LIGHT, MP_MEDIUM, MP_FULL, EXTENDED, VERY_SHALLOW, SUPPRESS, DIMINISHED, SETTLE, GROUND, SIT, BREATHE }
 val holdKinds = setOf(Kind.CP, Kind.MP_LIGHT, Kind.MP_MEDIUM, Kind.MP_FULL, Kind.EXTENDED)
-data class Phase(val kind: Kind, val seconds: Int = 0) {
+data class Phase(val kind: Kind, val seconds: Int = 0,val sitting:SittingBlock?=null,val breathing:BreathingBlock?=null) {
     val title get() = when(kind) {
         Kind.REST -> "Rest"; Kind.REDUCE -> "Reduced breathing"; Kind.RECOVER -> "Recovery"; Kind.CP -> "Control Pause"; Kind.LISTEN -> "Recording"
         Kind.PULSE -> "Pulse"; Kind.MP_LIGHT -> "Maximum pause · Light effort"; Kind.MP_MEDIUM -> "Maximum pause · Medium effort"; Kind.MP_FULL -> "Maximum pause · Full effort"
-        Kind.EXTENDED -> "Extended pause"; Kind.VERY_SHALLOW -> "Very shallow breathing"; Kind.SUPPRESS -> "Shallow recovery"; Kind.DIMINISHED -> "Diminished breathing"; Kind.SETTLE -> "Settle"; Kind.GROUND -> "Ground and orient"
+        Kind.EXTENDED -> "Extended pause"; Kind.VERY_SHALLOW -> "Very shallow breathing"; Kind.SUPPRESS -> "Shallow recovery"; Kind.DIMINISHED -> "Diminished breathing"; Kind.SETTLE -> "Settle"; Kind.GROUND -> "Ground and orient";Kind.SIT->"Sit";Kind.BREATHE->"Breathe"
     }
     val guidance get() = when(kind) {
         Kind.REST,Kind.SETTLE -> "Sit comfortably with your back upright, feet supported and abdomen relaxed. Breathe naturally and let yourself settle."
@@ -24,6 +24,8 @@ data class Phase(val kind: Kind, val seconds: Int = 0) {
         Kind.SUPPRESS -> "Let the next breaths be small and relaxed as the urge to breathe deeply settles. Do not force recovery or continue through distress."
         Kind.DIMINISHED -> "Relax gradually from the top of your body to your feet. Allow breathing to reduce through relaxation and maintain light air hunger without forcing the rhythm."
         Kind.GROUND -> "Let air hunger fade and breathing settle. Notice the support beneath you and the details of your surroundings."
+        Kind.SIT -> "Sit in a comfortable, supported position. Let breathing happen naturally."
+        Kind.BREATHE -> "Follow the breathing pattern at a comfortable level. Stop if you feel unwell."
     }
 }
 data class Protocol(val id:String,val name:String,val description:String,val phases:List<Phase>,val custom:Boolean=false,val rounds:Int=1) {
@@ -72,13 +74,13 @@ object Durations {
     fun default(kind:Kind)=when {kind in holdKinds -> 0;kind==Kind.LISTEN->1227;kind==Kind.PULSE->15;kind in listOf(Kind.REDUCE,Kind.VERY_SHALLOW,Kind.DIMINISHED)->300;else->60}
 }
 enum class State { TIMED, LISTENING, CP_READY, CP_RUNNING, CP_REVIEW, HOLD_READY, HOLD_RUNNING, HOLD_REVIEW, PULSE_READY, PULSE_RUNNING, PULSE_REVIEW, PAUSED, FINISHED }
-data class CpValue(val seconds:Double,val timestamp:Long,val valid:Boolean,val label:String)
+data class CpValue(val seconds:Double,val timestamp:Long,val valid:Boolean,val label:String,val morning:Boolean?=null)
 data class HoldValue(val kind:Kind,val seconds:Double,val timestamp:Long,val valid:Boolean,val label:String)
 data class PulseValue(val bpm:Int,val timestamp:Long,val label:String)
 data class WalkValue(val steps:Int,val seconds:Double,val source:String)
 data class Entry(val id:String,val timestamp:Long,val name:String,val duration:Int,val status:String,val cps:List<CpValue> = emptyList(),val pulses:List<PulseValue> = emptyList(),val walks:List<WalkValue> = emptyList(),val symptom:Int?=null,val comment:String="",val context:String="Practice",val holds:List<HoldValue> = emptyList())
 
-data class PracticeSnapshot(val protocolName:String,val index:Int,val count:Int,val phase:Phase,val state:State,val remainingSeconds:Long,val pauseSeconds:Double,val pendingPause:Double,val interrupted:Boolean,val pulseBeats:Int,val note:String,val ending:Boolean,val hasPulseStages:Boolean)
+data class PracticeSnapshot(val protocolName:String,val index:Int,val count:Int,val phase:Phase,val state:State,val remainingSeconds:Long,val pauseSeconds:Double,val pendingPause:Double,val interrupted:Boolean,val pulseBeats:Int,val note:String,val ending:Boolean,val hasPulseStages:Boolean,val volumeReview:Boolean=false,val block:BlockMoment?=null)
 class Engine(source:Protocol,private val started:Long) {
     val protocol=source.expanded()
     var index=0;private set
@@ -92,6 +94,7 @@ class Engine(source:Protocol,private val started:Long) {
     init { require(protocol.phases.isNotEmpty());enter(started) }
     private fun enter(now:Long){deadline=now+phase.seconds*1000L;interrupted=false;pulseBeats=0;pendingCp=0.0;state=when{phase.kind==Kind.CP->State.CP_READY;phase.kind in holdKinds->State.HOLD_READY;phase.kind==Kind.PULSE->State.PULSE_READY;phase.kind==Kind.LISTEN->State.LISTENING;else->State.TIMED}}
     fun remaining(now:Long)=max(0,deadline-(if(state==State.PAUSED)pausedAt else now))
+    fun phaseElapsed(now:Long)=(phase.seconds*1000L-remaining(now)).coerceAtLeast(0)
     fun total(now:Long)=(max(0,(if(state==State.PAUSED)pausedAt else now)-started-pausedTotal)/1000).toInt()
     fun cpElapsed(now:Long)=max(0.0,(now-cpStarted)/1000.0)
     fun advance(now:Long){if(state==State.FINISHED)return;if(index==protocol.phases.lastIndex)state=State.FINISHED else{index++;enter(now)}}
@@ -107,7 +110,7 @@ class Engine(source:Protocol,private val started:Long) {
     fun setPulseBeats(beats:Int){check(state in listOf(State.PULSE_RUNNING,State.PULSE_REVIEW));pulseBeats=beats.coerceIn(0,250)}
     fun pause(now:Long){if(state in listOf(State.CP_RUNNING,State.HOLD_RUNNING)){stopCp(now,true);return};if(state==State.PULSE_RUNNING){pulseBeats=0;state=State.PULSE_READY;return};if(state in listOf(State.TIMED,State.LISTENING,State.CP_READY,State.HOLD_READY,State.PULSE_READY)){previous=state;pausedAt=now;state=State.PAUSED}}
     fun resume(now:Long){if(state!=State.PAUSED)return;val gap=max(0,now-pausedAt);deadline+=gap;pausedTotal+=gap;state=previous}
-    fun snapshot(now:Long,note:String="",ending:Boolean=false)=PracticeSnapshot(protocol.name,index,protocol.phases.size,phase,state,(remaining(now)+999)/1000,if(state in listOf(State.CP_RUNNING,State.HOLD_RUNNING))cpElapsed(now) else 0.0,pendingCp,interrupted,pulseBeats,note,ending,protocol.phases.any{it.kind==Kind.PULSE})
+    fun snapshot(now:Long,note:String="",ending:Boolean=false)=PracticeSnapshot(protocol.name,index,protocol.phases.size,phase,state,(remaining(now)+999)/1000,if(state in listOf(State.CP_RUNNING,State.HOLD_RUNNING))cpElapsed(now) else 0.0,pendingCp,interrupted,pulseBeats,note,ending,protocol.phases.any{it.kind==Kind.PULSE},block=BlockTiming.at(phase,phaseElapsed(now)))
 }
 
 data class DayPoint(val day:Long,val value:Double)
@@ -130,8 +133,10 @@ object Signals {
         Tone("end","Session complete",listOf(392.0 to .22,0.0 to .08,523.25 to .22,0.0 to .08,783.99 to .65)),
         Tone("soft_double","Two soft bells",listOf(396.0 to .40,0.0 to .18,396.0 to .50)),Tone("tuning","Tuning fork",listOf(440.0 to 1.20)),
         Tone("alternating","Alternating notes",listOf(330.0 to .15,0.0 to .08,660.0 to .15,0.0 to .08,330.0 to .30)),Tone("none","Silent",emptyList()))
-    val events=Kind.entries.map{it.name}+listOf("CP_END","HOLD_END","PULSE_END","END")
-    val labels=Kind.entries.map{Phase(it).title+if(it in holdKinds)" is ready" else " begins"}+listOf("CP measurement stopped","Pause measurement stopped","Pulse count finished","Session finished")
+    // Sit/Breathe blocks use the same bowl/pattern cues as their main-tab counterparts.
+    private val phaseEvents=Kind.entries.filter{it !in listOf(Kind.SIT,Kind.BREATHE)}
+    val events=phaseEvents.map{it.name}+listOf("CP_END","HOLD_END","PULSE_END","END")
+    val labels=phaseEvents.map{Phase(it).title+if(it in holdKinds)" is ready" else " begins"}+listOf("CP measurement stopped","Pause measurement stopped","Pulse count finished","Session finished")
     fun defaultTone(event:String)=when(event){
         "REST"->"low_knock";"REDUCE"->"rise";"RECOVER"->"fall";"CP"->"two_low";"LISTEN"->"fifth";"CP_END"->"single";"END"->"end"
         "PULSE"->"glass";"MP_LIGHT"->"deep_bell";"MP_MEDIUM"->"three_rise";"MP_FULL"->"gong";"EXTENDED"->"tuning";"VERY_SHALLOW"->"soft_double";"SUPPRESS"->"wood";"DIMINISHED"->"bell";"SETTLE"->"chime";"GROUND"->"three_fall";"HOLD_END"->"alternating";"PULSE_END"->"pulse";else->"end"

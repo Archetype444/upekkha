@@ -1,5 +1,8 @@
 package com.wanderwildwood.nikka.ui
 
+import org.breatheless.app.DurationDialog
+import org.breatheless.app.Durations
+
 import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.clickable
@@ -17,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -124,7 +128,8 @@ fun SessionDialog(c: AppState, s: Session?, onDismiss: () -> Unit) {
     var pm by remember { mutableStateOf(pm0) }
     // A new one starts at the length the Sit tab is set to: a real figure, not a hint that looks
     // like one and is refused on Save.
-    var minutes by remember { mutableStateOf((s?.satSec?.div(60) ?: Prefs(context).minutes).toString()) }
+    var lengthSeconds by remember { mutableIntStateOf(s?.satSec ?: Prefs(context).sitSeconds) }
+    var choosingLength by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf(s?.note.orEmpty()) }
     var problem by remember { mutableStateOf<String?>(null) }
     EInkDialog(onDismiss = onDismiss) {
@@ -176,9 +181,7 @@ fun SessionDialog(c: AppState, s: Session?, onDismiss: () -> Unit) {
                         )
                     }
                 }
-                Field(
-                    stringResource(R.string.log_length), minutes, { minutes = it.filter(Char::isDigit).take(3) }, number = true, numberRange = 1..HAND_MAX_MIN,
-                )
+                SettingRow("Length",Durations.label(lengthSeconds)){choosingLength=true}
                 problem?.let { TextMMD(text = it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp)) }
                 Spacer(Modifier.height(8.dp))
                 DialogButtons(
@@ -188,20 +191,20 @@ fun SessionDialog(c: AppState, s: Session?, onDismiss: () -> Unit) {
                     confirmOn = true,
                     onConfirm = {
                         val start = handStart(day, hour, minute, is24, pm, Long.MAX_VALUE, zone)
-                        val m = minutes.trim().toIntOrNull()
+                        val m = lengthSeconds
                         problem = when {
                             start == null -> context.getString(R.string.log_check_time)
                             start > System.currentTimeMillis() -> context.getString(R.string.log_not_yet)
                             // A logged sitting under a minute shows 0, and may keep it.
-                            m == null || (m !in 1..HAND_MAX_MIN && m != s?.let { it.satSec / 60 }) ->context.getString(R.string.log_check_length, HAND_MAX_MIN)
+                            m !in 15..HAND_MAX_MIN*60 && m != s?.satSec -> "Choose a length from 15 sec to ${Durations.label(HAND_MAX_MIN*60)}."
                             else -> null
                         }
-                        if (problem != null || start == null || m == null) return@DialogButtons
+                        if (problem != null || start == null) return@DialogButtons
                         if (s == null) {
-                            c.store.addSession(start = start, plannedSec = m * 60, satSec = m * 60, note = note.trim(), kind = Session.SIT)
+                            c.store.addSession(start = start, plannedSec = m, satSec = m, note = note.trim(), kind = Session.SIT)
                         } else {
                             // Unchanged minutes keep the seconds they had; a new figure is whole minutes.
-                            val sat = if (m == s.satSec / 60) s.satSec else m * 60
+                            val sat = m
                             // Unchanged to the minute keeps the start it had, seconds and all.
                             val moved = Stats.dayOf(s.start, zone) != day || start / 60_000 != s.start / 60_000
                             c.store.updateSession(s.id, sat, note.trim(), if (moved) start else null)
@@ -221,4 +224,6 @@ fun SessionDialog(c: AppState, s: Session?, onDismiss: () -> Unit) {
             }
         }
     }
+    if(choosingLength)DurationDialog("Length",lengthSeconds,{choosingLength=false},15..HAND_MAX_MIN*60){lengthSeconds=it;choosingLength=false}
+
 }

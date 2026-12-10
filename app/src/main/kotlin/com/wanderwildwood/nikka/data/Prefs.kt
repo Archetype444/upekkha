@@ -14,17 +14,21 @@ class Prefs(context: Context) {
 
     /** The length of the next sitting, in minutes. */
     var minutes: Int
-        get() = p.getInt("minutes", 20)
-        set(v) = p.edit().putInt("minutes", v).apply()
+        get() = (sitSeconds + 59) / 60
+        set(v) { sitSeconds = v * 60 }
+
+    var sitSeconds: Int
+        get() = p.getInt("sit_seconds", p.getInt("minutes", 20) * 60).coerceIn(15, 36000)
+        set(v) { require(v in 15..36000); p.edit().putInt("sit_seconds", v).putInt("minutes", (v + 59) / 60).apply() }
 
     var warmupSec: Int
-        get() = p.getInt("warmup", 0)
-        set(v) = p.edit().putInt("warmup", v).apply()
+        get() = p.getInt("warmup", 0).coerceIn(0, 3600)
+        set(v) { require(v in 0..3600); p.edit().putInt("warmup", v).apply() }
 
     /** Minutes between bells inside a sitting; 0 for none. */
     var intervalSec: Int
-        get() = p.getInt("interval_seconds", p.getInt("interval", 0) * 60)
-        set(v) = p.edit().putInt("interval_seconds", v).putInt("interval", v / 60).apply()
+        get() = p.getInt("interval_seconds", p.getInt("interval", 0) * 60).coerceIn(0, 36000)
+        set(v) { require(v in 0..36000); p.edit().putInt("interval_seconds", v).putInt("interval", v / 60).apply() }
     var intervalMin: Int
         get() = intervalSec / 60
         set(v) { intervalSec = v * 60 }
@@ -42,8 +46,12 @@ class Prefs(context: Context) {
 
     /** Minutes of breathing, rounded up to whole rounds. */
     var breathMinutes: Int
-        get() = p.getInt("breath_minutes", 5)
-        set(v) = p.edit().putInt("breath_minutes", v).apply()
+        get() = (breathSeconds + 59) / 60
+        set(v) { breathSeconds = v * 60 }
+
+    var breathSeconds: Int
+        get() = p.getInt("breath_seconds", p.getInt("breath_minutes", 5) * 60).coerceIn(15, 36000)
+        set(v) { require(v in 15..36000); p.edit().putInt("breath_seconds", v).putInt("breath_minutes", (v + 59) / 60).apply() }
 
     /** How each change of breath is marked: see BreathCue. */
     var breathCue: Int
@@ -57,8 +65,12 @@ class Prefs(context: Context) {
 
     /** Minutes of breathing before a sitting, as its warm-up; 0 for none. */
     var breatheFirstMin: Int
-        get() = p.getInt("breathe_first", 0)
-        set(v) = p.edit().putInt("breathe_first", v).apply()
+        get() = (breatheFirstSeconds + 59) / 60
+        set(v) { breatheFirstSeconds = v * 60 }
+
+    var breatheFirstSeconds: Int
+        get() = p.getInt("breathe_first_seconds", p.getInt("breathe_first", 0) * 60).coerceIn(0, 3600)
+        set(v) { require(v == 0 || v in 15..3600); p.edit().putInt("breathe_first_seconds", v).putInt("breathe_first", (v + 59) / 60).apply() }
 
     var doNotDisturb: Boolean
         get() = p.getBoolean("dnd", false)

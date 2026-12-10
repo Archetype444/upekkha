@@ -53,7 +53,7 @@ object Sitting {
         val plan = Plan(
             start = System.currentTimeMillis(),
             warmupSec = if (warmup) prefs.warmupSec else 0,
-            plannedSec = prefs.minutes * 60,
+            plannedSec = prefs.sitSeconds,
             intervalSec = prefs.intervalSec,
         )
         prefs.running = plan
@@ -99,7 +99,7 @@ object Sitting {
         val pi = alarmIntent(context, next.index)
         if (!am.canScheduleExactAlarms()) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)
-        } else if (next.kind == Plan.Kind.END || plan.intervalSec in 1..120) {
+        } else if (next.kind == Plan.Kind.END || plan.intervalSec in 1..899) {
             am.setAlarmClock(AlarmManager.AlarmClockInfo(next.at, openApp(context)), pi)
         } else {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)

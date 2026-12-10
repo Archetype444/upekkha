@@ -29,7 +29,7 @@ class Version4StorageTest {
     @Test fun fullBackupPreservesNewHoldsTemplateOrderRoundsAndShortBell() {
         val s=Store.get(context);val p=Protocol("saved","Afternoon","",listOf(Phase(Kind.MP_FULL),Phase(Kind.VERY_SHALLOW,300),Phase(Kind.PULSE,15)),true,2);s.saveTemplate(p);s.saveFreestyle(p)
         val e=Entry("hold",1760000000000,"Afternoon",100,"Completed",holds=listOf(HoldValue(Kind.MP_FULL,45.0,1760000000000,true,"Full effort")));s.upsert(e);Prefs(context).intervalSec=15
-        val raw=UnifiedBackup.write(context);assertEquals(4,JSONObject(raw).getInt("schemaVersion"));s.deleteTemplate(p.id);s.deleteEntry(e.id);Prefs(context).intervalSec=600
+        val raw=UnifiedBackup.write(context);assertEquals(5,JSONObject(raw).getInt("schemaVersion"));s.deleteTemplate(p.id);s.deleteEntry(e.id);Prefs(context).intervalSec=600
         UnifiedBackup.restore(context,raw);assertEquals(p,s.protocols.single());assertEquals(e,s.entries.single());assertEquals(2,s.freestylePlan().rounds);assertEquals(15,Prefs(context).intervalSec)
     }
     @Test fun olderCombinedBackupVersionStillRestores() {val s=Store.get(context);s.upsert(Entry("old",1760000000000,"Old practice",30,"Completed"));val raw=JSONObject(UnifiedBackup.write(context)).put("schemaVersion",3).toString();s.entries.clear();s.save();UnifiedBackup.restore(context,raw);assertEquals("old",s.entries.single().id)}

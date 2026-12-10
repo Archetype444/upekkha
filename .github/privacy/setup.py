@@ -13,7 +13,16 @@ current = subprocess.run(['git', 'config', '--local', '--get', 'core.hooksPath']
 if current.returncode == 0 and current.stdout.strip() not in (hooks, '.github/privacy/hooks'):
     raise SystemExit('Existing hooks are configured. Integrate the privacy hooks without removing existing protections.')
 private.mkdir(exist_ok=True)
+private.chmod(0o700)
 shutil.copy2(ROOT / '.github/privacy/guard.py', private / 'guard.py')
+shutil.copy2(ROOT / '.github/privacy/security.py', private / 'security.py')
+shutil.copy2(ROOT / '.gitleaksignore', private / 'gitleaksignore')
+scanner = os.environ.get('GITLEAKS_BIN') or shutil.which('gitleaks')
+if not scanner:
+    raise SystemExit('Install the pinned Gitleaks release and set GITLEAKS_BIN before setup.')
+(private / 'bin').mkdir(exist_ok=True)
+shutil.copy2(scanner, private / 'bin/gitleaks')
+(private / 'bin/gitleaks').chmod(0o755)
 shutil.copytree(ROOT / '.github/privacy/hooks', private / 'hooks', dirs_exist_ok=True)
 for key, value in [('user.name', 'Archetype444'), ('user.email', '235738739+Archetype444@users.noreply.github.com'), ('user.useConfigOnly', 'true'), ('core.hooksPath', hooks)]:
     subprocess.run(['git', 'config', '--local', key, value], check=True)

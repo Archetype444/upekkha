@@ -59,7 +59,7 @@ object Backup {
 
     /** Reads a backup, or throws if it is not one of ours. */
     fun read(text: String): Contents {
-        require(text.toByteArray().size <= 32 * 1024 * 1024) { "Backup exceeds 32 MB" }
+        org.breatheless.app.JsonLimits.check(text, 32 * 1024 * 1024)
         val root = JSONObject(text)
         require(root.optInt("version", 1) in 1..2) { "Unsupported backup version" }
         require(root.optString("format") == FORMAT) { "not a Practice backup" }
@@ -91,7 +91,7 @@ object Backup {
             require((h.ticks + h.rests).all { it.year in 1970..2100 })
         }
         for (s in sessions) {
-            require(s.start in 0..4102444800000L && s.plannedSec in 0..36000 && s.satSec in 0..36000)
+            require(s.start in 0..4102444800000L && s.plannedSec in 0..43200 && s.satSec in 0..43200)
             require(s.note.length <= 10000 && s.kind in listOf(Session.SIT, Session.BREATHE) && s.pattern.length <= 200)
         }
         return Contents(habits, sessions)

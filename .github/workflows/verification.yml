@@ -1,0 +1,90 @@
+name: Verification
+on:
+  push:
+    branches: [main, v5.55-development]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 2 * * 6'
+permissions:
+  contents: read
+
+jobs:
+  security:
+    name: Security checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      SEMGREP_SEND_METRICS: 'off'
+      SEMGREP_SEND_VERSION_CHECK: '0'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install verified scanner and privacy hooks
+        run: |
+          python3 .github/security/bootstrap.py
+          unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL EMAIL
+          GITLEAKS_BIN="$RUNNER_TEMP/upekkha-security/gitleaks" python3 .github/privacy/setup.py
+      - name: Verify full history, identity and indexed files
+        run: python3 .github/privacy/security.py
+      - name: Install the pinned static analyzer
+        run: |
+          python3 -m venv "$RUNNER_TEMP/upekkha-sast"
+          "$RUNNER_TEMP/upekkha-sast/bin/python" -m pip --disable-pip-version-check install -r .github/security/requirements.txt
+      - name: Scan Android code
+        run: |
+          python3 .github/security/test-rules.py --semgrep "$RUNNER_TEMP/upekkha-sast/bin/semgrep"
+          "$RUNNER_TEMP/upekkha-sast/bin/semgrep" scan --config .github/security/rules.yml --metrics off --disable-version-check --quiet --error --sarif --output "$RUNNER_TEMP/upekkha-security.sarif" app/src/main
+      - name: Check dependency advisories
+        run: python3 .github/security/dependencies.py --output "$RUNNER_TEMP/dependency-advisories.json"
+      - name: Publish code scanning results
+        if: github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          sarif_file: ${{ runner.temp }}/upekkha-security.sarif
+          category: android-local-rules
+
+  android:
+    name: Android tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tools and configure private commit identities
+        run: |
+          python3 .github/security/bootstrap.py
+          unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL EMAIL
+          GITLEAKS_BIN="$RUNNER_TEMP/upekkha-security/gitleaks" python3 .github/privacy/setup.py
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install pinned Android build tools
+        run: |
+          sdk_manager="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdk_manager" ]; then sdk_manager="$(command -v sdkmanager)"; fi
+          "$sdk_manager" 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          languages: java-kotlin
+          build-mode: manual
+          queries: security-extended
+      - name: Run Android tests and lint with verified dependencies
+        run: ./gradlew testDebugUnitTest lintDebug --dependency-verification strict --no-daemon --max-workers=2 -Pkotlin.compiler.execution.strategy=in-process
+      - name: Analyze Kotlin and Java
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          category: android-codeql

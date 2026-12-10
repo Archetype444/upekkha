@@ -19,7 +19,8 @@ data class Breath(val inSec: Int, val holdSec: Int, val outSec: Int, val restSec
     val roundSec: Int get() = inSec + holdSec + outSec + restSec
 
     /** Whole rounds that fill [minutes], at least one: a session never stops mid-breath. */
-    fun rounds(minutes: Int): Int = maxOf(1, (minutes * 60 + roundSec - 1) / roundSec)
+    fun rounds(minutes: Int): Int = roundsForSeconds(minutes * 60)
+    fun roundsForSeconds(seconds:Int):Int = maxOf(1, (seconds + roundSec - 1) / roundSec)
 
     /** Where a session is, [ms] after it began: the phase, its number in the round, and the time left in it. */
     data class At(val round: Int, val phaseIndex: Int, val phase: Phase, val leftMs: Long)
@@ -45,7 +46,7 @@ data class Breath(val inSec: Int, val holdSec: Int, val outSec: Int, val restSec
     fun valid(): Boolean = inSec in 1..MAX_SEC && outSec in 1..MAX_SEC && holdSec in 0..MAX_SEC && restSec in 0..MAX_SEC
 
     companion object {
-        const val MAX_SEC = 20
+        const val MAX_SEC = 300
         val FOUR_SEVEN_EIGHT = Breath(4, 7, 8, 0)
         val EVEN = Breath(6, 0, 6, 0)
         val BOX = Breath(4, 4, 4, 4)

@@ -35,7 +35,7 @@ fun runProductionChecks(){
  test("All primary protocols pass protocol validation"){check(Presets.all.size==4);Presets.all.forEach{Codec.readProtocol(Codec.protocol(it))}}
  test("Twenty cue choices have unique IDs"){check(Signals.tones.size==20);check(Signals.tones.map{it.id}.distinct().size==20)}
  test("All phase events have different audible defaults"){val ids=Signals.events.map{Signals.defaultTone(it)};check(ids.distinct().size==Signals.events.size && "none" !in ids);ids.forEach{id->check(Signals.tones.any{it.id==id})}}
- test("Every phase type has a cue event"){Kind.entries.forEach{check(it.name in Signals.events)};check("END" in Signals.events && "CP_END" in Signals.events)}
+ test("Every Buteyko phase has a cue event; embedded modes use their own cues"){Kind.entries.filter{it !in listOf(Kind.SIT,Kind.BREATHE)}.forEach{check(it.name in Signals.events)};check(BreathingBlock().cue in com.wanderwildwood.nikka.sit.BreathCue.ALL);check("END" in Signals.events && "CP_END" in Signals.events)}
  test("Silent tone has no samples"){check(Signals.tones.single{it.id=="none"}.notes.isEmpty())}
  test("Audible tones have bounded durations"){Signals.tones.filter{it.id!="none"}.forEach{val seconds=it.notes.sumOf{n->n.second};check(seconds>0 && seconds<2);check(it.notes.any{n->n.first>0})}}
  test("All six vibration patterns contain real on intervals"){check(Signals.styles.size==6);Signals.styles.forEach{val a=Signals.pattern(it);check(a[0]==0L && a.size>=2);check(a.withIndex().any{(i,v)->i%2==1 && v>0})}}

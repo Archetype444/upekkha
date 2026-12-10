@@ -51,6 +51,7 @@ class BreathTest {
         assertTrue(Breath.BOX.valid())
         assertFalse(Breath(0, 4, 4, 0).valid())
         assertFalse(Breath(4, 4, 0, 0).valid())
-        assertFalse(Breath(4, 21, 4, 0).valid())
+        assertTrue(Breath(4, 300, 4, 0).valid())
+        assertFalse(Breath(4, 301, 4, 0).valid())
     }
 }

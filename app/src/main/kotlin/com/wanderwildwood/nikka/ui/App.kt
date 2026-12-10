@@ -108,6 +108,7 @@ private fun Tabs(c: AppState, tab: Int, onTab: (Int) -> Unit, onSettings: () -> 
                 ),
                 selected = tab,
                 onSelect = onTab,
+                equalSpacing = true,
             )
             when (tab) {
                 0 -> SitTab(c)
