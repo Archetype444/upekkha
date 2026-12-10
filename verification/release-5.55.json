@@ -40,9 +40,9 @@
       "syntheticRuleChecksPassed": 9
     },
     "dependencyAdvisories": {
-      "scannedAtUtc": "2026-12-09T23:49:47.662676+00:00",
+      "scannedAtUtc": "2026-12-10T00:01:21.087088+00:00",
       "source": "https://api.osv.dev",
-      "packagesScanned": 512,
+      "packagesScanned": 513,
       "findings": [],
       "reviewedNotApplicable": [
         {
@@ -194,5 +194,10 @@
     "StaticFieldLeak": "Store retains c.applicationContext, not an Activity.",
     "ApplySharedPref": "Small running-state/alarm settings use synchronous commits for persistence before scheduling.",
     "UnusedResources": "Original dynamically selected cue resources are explicitly retained and were verified after shrinking."
+  },
+  "additionalCiMetadata": {
+    "files": 4,
+    "publishedMavenCentralSha256Verified": true,
+    "strictLocalConfigurationCheck": "passed"
   }
 }
