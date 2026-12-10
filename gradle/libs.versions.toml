@@ -2,7 +2,7 @@
 aboutlibraries = "15.3.0"
 # Versions mirror Chess+ rather than the newest available, so this app builds
 # against the same Compose/MMD combination that is known to work on the Kompakt.
-agp = "8.13.1"
+agp = "9.5.3"
 kotlin = "2.2.21"
 mmd = "1.0.2"
 
