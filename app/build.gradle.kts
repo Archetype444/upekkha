@@ -110,7 +110,7 @@ android {
 dependencies {
     constraints {
         testImplementation("com.google.guava:guava:33.7.2-jre")
-        testImplementation("org.bouncycastle:bcprov-jdk18on:1.85")
+        testImplementation("org.bouncycastle:bcprov-jdk18on:1.87")
     }
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
